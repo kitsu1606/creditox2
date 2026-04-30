@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Panel de Cliente - CréditoX2</title>
+    <style>
+        body { font-family: Arial; max-width: 600px; margin: 30px auto; padding: 20px; }
+        .card { background: #f9f9f9; border-radius: 8px; padding: 20px; margin-bottom: 20px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .credito { font-size: 2em; color: #2c7a2c; font-weight: bold; }
+        .error { color: red; margin-top: 20px; }
+        button { padding: 8px 16px; background: #dc3545; color: white; border: none; border-radius: 4px; cursor: pointer; }
+    </style>
+</head>
+<body>
+    <div id="loader">Cargando datos del cliente...</div>
+    <div id="content" style="display: none;">
+        <div class="card">
+            <h2>Bienvenido, <span id="nombreCliente"></span></h2>
+            <p><strong>Correo:</strong> <span id="correo"></span></p>
+            <p><strong>Tipo de cuenta:</strong> <span id="tipoCuenta"></span></p>
+            <div class="credito">
+                Crédito disponible: $<span id="creditoDisponible">0.00</span>
+            </div>
+        </div>
+        <button id="logoutBtn">Cerrar sesión</button>
+    </div>
+
+    <script>
+        const token = localStorage.getItem('auth_token');
+        const contentDiv = document.getElementById('content');
+        const loaderDiv = document.getElementById('loader');
+
+        if (!token) {
+            // No hay token, redirigir al login
+            window.location.href = '/login.html';
+        }
+
+        async function loadUserData() {
+            try {
+                const response = await fetch('/api/user', {
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    }
+                });
+
+                if (!response.ok) {
+                    if (response.status === 401) {
+                        // Token inválido, borrar y redirigir
+                        localStorage.removeItem('auth_token');
+                        localStorage.removeItem('user_data');
+                        window.location.href = '/login.html';
+                    }
+                    throw new Error('Error al obtener datos');
+                }
+
+                const json = await response.json();
+                if (json.success && json.user) {
+                    displayUserData(json.user);
+                } else {
+                    throw new Error('Respuesta inválida');
+                }
+            } catch (error) {
+                loaderDiv.textContent = 'Error al cargar los datos. Por favor, recarga la página.';
+                console.error(error);
+            }
+        }
+
+        function displayUserData(user) {
+            // Mostrar datos del usuario
+            document.getElementById('nombreCliente').textContent = user.nombre_completo || user.correo.split('@')[0];
+            document.getElementById('correo').textContent = user.correo;
+            document.getElementById('tipoCuenta').textContent = user.tipo_cuenta === 'cliente' ? 'Cliente' : user.tipo_cuenta;
+            document.getElementById('creditoDisponible').textContent = parseFloat(user.credito_disponible || 0).toFixed(2);
+            
+            loaderDiv.style.display = 'none';
+            contentDiv.style.display = 'block';
+        }
+
+        // Cerrar sesión
+        document.getElementById('logoutBtn').addEventListener('click', async () => {
+            try {
+                await fetch('/api/logout', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    }
+                });
+            } catch (e) {}
+            localStorage.removeItem('auth_token');
+            localStorage.removeItem('user_data');
+            window.location.href = '/login.html';
+        });
+
+        // Cargar datos al iniciar
+        loadUserData();
+    </script>
+</body>
+</html>

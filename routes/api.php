@@ -1,19 +1,50 @@
 <?php
 
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\api\AuthController;
+use App\Http\Controllers\api\ClienteDashboardController;
+use App\Http\Controllers\api\DashboardCajaController;
+use App\Http\Controllers\api\AdministracionCreditController;
 
 /*
 |--------------------------------------------------------------------------
-| API Routes
+| API Routes – Creditox
 |--------------------------------------------------------------------------
 |
-| Here is where you can register API routes for your application. These
-| routes are loaded by the RouteServiceProvider and all of them will
-| be assigned to the "api" middleware group. Make something great!
+| Todas las rutas están protegidas por Sanctum excepto el login.
+| Se utiliza el guard 'sanctum' para autenticar las peticiones.
 |
 */
 
-Route::middleware('auth:sanctum')->get('/user', function (Request $request) {
-    return $request->user();
+//  Rutas públicas (no requieren token)
+Route::post('/login', [AuthController::class, 'login']);
+
+//  Rutas protegidas (requieren token de Sanctum)
+Route::middleware('auth:sanctum')->group(function () {
+
+    // --- Perfil de usuario autenticado ---
+    Route::get('/user', [AuthController::class, 'me']);
+    Route::post('/logout', [AuthController::class, 'logout']);
+
+    // --- Dashboard del cliente ---
+    Route::get('/dashboard', [ClienteDashboardController::class, 'index']);
+
+    // --- Funcionalidades de Caja ---
+    Route::prefix('caja')->group(function () {
+        // Dashboard básico de caja
+        Route::get('/dashboard', [DashboardCajaController::class, 'index']);
+        // Buscar cliente por cédula (incluye datos crediticios)
+        Route::get('/buscar-cliente', [DashboardCajaController::class, 'buscarCliente']);
+        // Calcular plan de financiamiento (sin guardar)
+        Route::post('/calcular-plan', [AdministracionCreditController::class, 'calcularPlan']);
+        // Crear orden y cuotas (solo cajeros)
+        Route::post('/crear-orden', [AdministracionCreditController::class, 'crearOrden']);
+    });
+
+    // --- Consultas generales de crédito (cualquier rol) ---
+    Route::prefix('administracion-credito')->group(function () {
+        Route::get('/{ci}/maximo', [AdministracionCreditController::class, 'apiCreditoMaximo']);
+        Route::get('/{ci}/deuda', [AdministracionCreditController::class, 'apiDeudaTotal']);
+        Route::get('/{ci}/disponible', [AdministracionCreditController::class, 'apiCreditoDisponible']);
+    });
 });

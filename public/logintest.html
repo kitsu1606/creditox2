@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login - CréditoX2</title>
+    <style>
+        body { font-family: Arial; max-width: 400px; margin: 50px auto; padding: 20px; }
+        input, button { width: 100%; padding: 10px; margin: 8px 0; }
+        .error { color: red; }
+    </style>
+</head>
+<body>
+    <h2>Iniciar Sesión</h2>
+    <form id="loginForm">
+        <input type="email" name="correo" placeholder="Correo electrónico" required>
+        <input type="password" name="contrasena" placeholder="Contraseña" required>
+        <button type="submit">Ingresar</button>
+        <div id="error" class="error"></div>
+    </form>
+
+    <script>
+        const form = document.getElementById('loginForm');
+        const errorDiv = document.getElementById('error');
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            errorDiv.textContent = '';
+
+            const data = {
+                correo: form.correo.value,
+                contrasena: form.contrasena.value
+            };
+
+            try {
+                const response = await fetch('/api/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json',
+                        'Accept': 'application/json' 
+                     },
+                    body: JSON.stringify(data)
+                });
+
+                const json = await response.json();
+
+                if (!response.ok || !json.success) {
+                    errorDiv.textContent = json.message || 'Credenciales incorrectas';
+                    return;
+                }
+
+                // Guardar token y datos básicos en localStorage/sessionStorage
+                localStorage.setItem('auth_token', json.token);
+                localStorage.setItem('user_data', JSON.stringify(json.user));
+
+                // Redirigir a la vista de cliente
+                window.location.href = '/clientView.html';
+            } catch (error) {
+                errorDiv.textContent = 'Error de conexión';
+            }
+        });
+    </script>
+</body>
+</html>
