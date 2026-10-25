@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-const API_URL = "http://192.168.1.141:8001/api/login";
+const API_URL = "/api/login";
 
 const Login = () => {
   const [form, setForm] = useState({ correo: "", contrasena: "" });

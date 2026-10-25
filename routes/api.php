@@ -39,6 +39,8 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/calcular-plan', [AdministracionCreditController::class, 'calcularPlan']);
         // Crear orden y cuotas (solo cajeros)
         Route::post('/crear-orden', [AdministracionCreditController::class, 'crearOrden']);
+        // Confirmar pago inicial (cuota 0) con referencia bancaria mock
+        Route::post('/confirmar-pago-inicial', [AdministracionCreditController::class, 'confirmarPagoInicial']);
     });
 
     // --- Consultas generales de crédito (cualquier rol) ---

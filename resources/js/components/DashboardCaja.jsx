@@ -1,39 +1,43 @@
 import { useState } from "react";
 
-const API_BASE = "http://192.168.1.141:8001/api";
+const API_BASE = "/api";
 const LOGIN_URL = "/login";
 
 const DashboardCaja = () => {
   const userData = JSON.parse(localStorage.getItem("user") || "{}");
   const [usuario] = useState(userData);
 
-  // Número de caja (persiste en localStorage)
   const [cajaNumero, setCajaNumero] = useState(
     localStorage.getItem("cajaNumero") || ""
   );
 
-  // Búsqueda de cliente
   const [searchCI, setSearchCI] = useState("");
   const [cliente, setCliente] = useState(null);
   const [searchError, setSearchError] = useState("");
 
-  // Compra de tarjeta
   const [mostrarFormularioTarjeta, setMostrarFormularioTarjeta] = useState(false);
   const [tipoTarjeta, setTipoTarjeta] = useState("");
   const [mensajeTarjeta, setMensajeTarjeta] = useState("");
 
-  // Crear orden
   const [mostrarFormularioOrden, setMostrarFormularioOrden] = useState(false);
   const [montoCompra, setMontoCompra] = useState("");
-  const [plan, setPlan] = useState(null);           // resultado del cálculo
+  const [plan, setPlan] = useState(null);
   const [mensajeOrden, setMensajeOrden] = useState("");
   const [cargandoOrden, setCargandoOrden] = useState(false);
 
-  // Información del equipo (informativo)
+  // --- Pago inicial ---
+  const [mostrarPagoInicial, setMostrarPagoInicial] = useState(false);
+  const [ordenPendiente, setOrdenPendiente] = useState(null);
+  const [pagoRef, setPagoRef] = useState("");
+  const [pagoMonto, setPagoMonto] = useState("");
+  const [pagoBanco, setPagoBanco] = useState("");
+  const [pagoTelefono, setPagoTelefono] = useState("");
+  const [errorPago, setErrorPago] = useState("");
+  const [exitoPago, setExitoPago] = useState("");
+  const [cargandoPago, setCargandoPago] = useState(false);
+
   const equipo = navigator.userAgent.includes("Windows") ? "Windows" : "Linux/Mac";
   const navegador = navigator.userAgent.split(" ").pop().split("/")[0];
-
-  // --- Handlers ---
 
   const handleCajaChange = (e) => {
     const valor = e.target.value;
@@ -75,7 +79,6 @@ const DashboardCaja = () => {
     }
   };
 
-  // Alternar formulario de tarjeta (solo si hay cliente)
   const toggleFormularioTarjeta = () => {
     if (!cliente) {
       setMensajeTarjeta("Primero busca un cliente.");
@@ -91,7 +94,6 @@ const DashboardCaja = () => {
       setMensajeTarjeta("Selecciona un tipo de tarjeta");
       return;
     }
-    // Simulación (futuro endpoint)
     setMensajeTarjeta(`Tarjeta "${tipoTarjeta}" registrada para ${cliente.nombre} (pendiente de implementación).`);
     setTimeout(() => {
       setMostrarFormularioTarjeta(false);
@@ -100,7 +102,6 @@ const DashboardCaja = () => {
     }, 3000);
   };
 
-  // Mostrar/ocultar formulario de orden
   const toggleFormularioOrden = () => {
     if (!cliente) {
       setMensajeOrden("Primero busca un cliente.");
@@ -113,7 +114,6 @@ const DashboardCaja = () => {
     setMensajeOrden("");
   };
 
-  // Calcular plan (sin guardar)
   const calcularPlan = async () => {
     if (!montoCompra || isNaN(montoCompra) || parseFloat(montoCompra) <= 0) {
       setMensajeOrden("Ingresa un monto de compra válido.");
@@ -151,7 +151,6 @@ const DashboardCaja = () => {
     }
   };
 
-  // Confirmar orden (guardar en BD)
   const confirmarOrden = async () => {
     setCargandoOrden(true);
     setMensajeOrden("");
@@ -174,15 +173,76 @@ const DashboardCaja = () => {
       if (!res.ok) {
         setMensajeOrden(data.error || "Error al crear la orden.");
       } else {
-        setMensajeOrden("✅ Orden creada exitosamente.");
+        setMensajeOrden("");
         setPlan(null);
         setMontoCompra("");
         setMostrarFormularioOrden(false);
+
+        // Abrir modal de pago inicial
+        setOrdenPendiente(data.orden);
+        setPagoMonto(String(data.orden.monto_inicial));
+        setPagoRef("");
+        setPagoBanco("");
+        setPagoTelefono("");
+        setErrorPago("");
+        setExitoPago("");
+        setMostrarPagoInicial(true);
       }
     } catch {
       setMensajeOrden("Error de conexión al crear la orden.");
     } finally {
       setCargandoOrden(false);
+    }
+  };
+
+  const enviarPagoInicial = async () => {
+    setErrorPago("");
+    setExitoPago("");
+
+    if (!pagoRef.trim()) return setErrorPago("Ingresa la referencia bancaria");
+    if (!pagoMonto || isNaN(pagoMonto) || parseFloat(pagoMonto) <= 0) {
+      return setErrorPago("Monto inválido");
+    }
+
+    setCargandoPago(true);
+    const token = localStorage.getItem("authToken");
+    try {
+      const res = await fetch(`${API_BASE}/caja/confirmar-pago-inicial`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          id_orden: ordenPendiente.id_orden,
+          referencia: pagoRef.trim(),
+          monto: parseFloat(pagoMonto),
+          banco: pagoBanco.trim() || undefined,
+          telefono: pagoTelefono.trim() || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setErrorPago(data.error || "No se pudo confirmar el pago");
+      } else {
+        setExitoPago(
+          `Pago inicial confirmado. Orden #${ordenPendiente.id_orden} activada.`
+        );
+        setTimeout(() => {
+          setMostrarPagoInicial(false);
+          setOrdenPendiente(null);
+          setPagoRef("");
+          setPagoMonto("");
+          setPagoBanco("");
+          setPagoTelefono("");
+          setExitoPago("");
+        }, 2500);
+      }
+    } catch {
+      setErrorPago("Error de conexión");
+    } finally {
+      setCargandoPago(false);
     }
   };
 
@@ -205,12 +265,13 @@ const DashboardCaja = () => {
     }
   };
 
-  // --- Estilos ---
   const colors = {
     white: "#ffffff",
     black: "#000000",
     grayLight: "#e9ecef",
     grayMedium: "#6c757d",
+    green: "#198754",
+    red: "#dc3545",
   };
 
   const styles = {
@@ -328,12 +389,12 @@ const DashboardCaja = () => {
       cursor: "not-allowed",
     },
     errorText: {
-      color: colors.black,
+      color: colors.red,
       fontSize: "0.85rem",
       marginBottom: "1rem",
     },
     successText: {
-      color: colors.black,
+      color: colors.green,
       fontSize: "0.85rem",
       marginBottom: "1rem",
     },
@@ -355,7 +416,6 @@ const DashboardCaja = () => {
       </div>
 
       <div style={styles.content}>
-        {/* Número de Caja */}
         <div style={styles.card}>
           <div style={styles.label}>Número de Caja</div>
           <div style={styles.inputGroup}>
@@ -372,7 +432,6 @@ const DashboardCaja = () => {
           </div>
         </div>
 
-        {/* Buscar cliente */}
         <div style={styles.card}>
           <div style={styles.label}>Buscar cliente por cédula</div>
           <div style={styles.inputGroup}>
@@ -403,7 +462,6 @@ const DashboardCaja = () => {
             </div>
           )}
 
-          {/* Botones de acción siempre visibles */}
           <div style={{ marginTop: "1.5rem" }}>
             <button
               style={{
@@ -430,12 +488,10 @@ const DashboardCaja = () => {
             </button>
           </div>
 
-          {/* Mensaje si se pulsa "Comprar tarjeta" sin cliente */}
           {mensajeTarjeta && !mostrarFormularioTarjeta && (
             <div style={styles.errorText}>{mensajeTarjeta}</div>
           )}
 
-          {/* Formulario Comprar Tarjeta */}
           {mostrarFormularioTarjeta && cliente && (
             <div style={styles.planDetails}>
               <div style={{ ...styles.label, marginBottom: "1rem" }}>
@@ -462,7 +518,6 @@ const DashboardCaja = () => {
             </div>
           )}
 
-          {/* Formulario Crear Orden */}
           {mostrarFormularioOrden && cliente && (
             <div style={styles.planDetails}>
               <div style={{ ...styles.label, marginBottom: "1rem" }}>
@@ -496,7 +551,6 @@ const DashboardCaja = () => {
                 </div>
               )}
 
-              {/* Vista previa del plan */}
               {plan && (
                 <div style={{ marginTop: "1rem" }}>
                   <div style={{ fontWeight: 600, marginBottom: "0.5rem" }}>
@@ -540,9 +594,81 @@ const DashboardCaja = () => {
               )}
             </div>
           )}
+
+          {/* --- Modal de Pago Inicial --- */}
+          {mostrarPagoInicial && ordenPendiente && (
+            <div style={styles.planDetails}>
+              <div style={{ ...styles.label, marginBottom: "1rem", fontWeight: 600, fontSize: "1rem", color: colors.black }}>
+                Confirmar pago inicial — Orden #{ordenPendiente.id_orden}
+              </div>
+              <div style={{ fontSize: "0.9rem", marginBottom: "1rem" }}>
+                Inicial requerida: <strong>${Number(ordenPendiente.monto_inicial).toFixed(2)}</strong>
+                <br />
+                <span style={{ color: colors.grayMedium, fontSize: "0.8rem" }}>
+                  El monto debe coincidir exactamente con la referencia bancaria.
+                </span>
+              </div>
+
+              <div style={styles.inputGroup}>
+                <input
+                  style={styles.input}
+                  placeholder="Referencia bancaria (obligatorio)"
+                  value={pagoRef}
+                  onChange={(e) => setPagoRef(e.target.value)}
+                />
+              </div>
+              <div style={styles.inputGroup}>
+                <input
+                  type="number"
+                  style={styles.input}
+                  placeholder="Monto (obligatorio)"
+                  value={pagoMonto}
+                  onChange={(e) => setPagoMonto(e.target.value)}
+                />
+              </div>
+              <div style={styles.inputGroup}>
+                <input
+                  style={styles.input}
+                  placeholder="Banco (opcional)"
+                  value={pagoBanco}
+                  onChange={(e) => setPagoBanco(e.target.value)}
+                />
+                <input
+                  style={styles.input}
+                  placeholder="Teléfono (opcional)"
+                  value={pagoTelefono}
+                  onChange={(e) => setPagoTelefono(e.target.value)}
+                />
+              </div>
+
+              {errorPago && <div style={styles.errorText}>{errorPago}</div>}
+              {exitoPago && <div style={styles.successText}>{exitoPago}</div>}
+
+              <div style={styles.inputGroup}>
+                <button
+                  style={styles.button}
+                  onClick={enviarPagoInicial}
+                  disabled={cargandoPago}
+                >
+                  {cargandoPago ? "Confirmando..." : "Confirmar pago"}
+                </button>
+                <button
+                  style={styles.buttonSecondary}
+                  onClick={() => {
+                    setMostrarPagoInicial(false);
+                    setOrdenPendiente(null);
+                    setErrorPago("");
+                    setExitoPago("");
+                  }}
+                  disabled={cargandoPago}
+                >
+                  Cancelar
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
-        {/* Información de sesión */}
         <div style={styles.card}>
           <div style={styles.label}>Sesión</div>
           <div style={styles.amount}>{usuario?.correo || "caja"}</div>
